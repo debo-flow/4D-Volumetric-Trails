@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import cv2
 import numpy as np
@@ -18,7 +19,7 @@ class MonocularDepthEstimator:
         expected_sha256: str | None = None,
     ) -> None:
         self.profile = profile
-        self._session = None
+        self._session: Any = None
         self._input_name: str | None = None
         self._ref_disp: np.ndarray | None = None
 
@@ -29,7 +30,7 @@ class MonocularDepthEstimator:
             self._session = ort.InferenceSession(
                 str(safe_path), providers=list(profile.ort_providers)
             )
-            self._input_name = self._session.get_inputs()[0].name
+            self._input_name = str(self._session.get_inputs()[0].name)
 
     def _infer_raw_disparity(
         self, rgb: np.ndarray, fg_mask: np.ndarray | None = None
@@ -45,7 +46,9 @@ class MonocularDepthEstimator:
             inp = np.transpose((resized - mean) / std, (2, 0, 1))[None, ...]
             out = self._session.run(None, {self._input_name: inp})[0]
             disp = cv2.resize(
-                np.squeeze(out).astype(np.float32), (w, h), interpolation=cv2.INTER_LINEAR
+                np.asarray(np.squeeze(out), dtype=np.float32),
+                (w, h),
+                interpolation=cv2.INTER_LINEAR,
             )
             return np.maximum(disp, 1e-3)
 

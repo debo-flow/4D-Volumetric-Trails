@@ -5,6 +5,7 @@ import os
 import platform
 import signal
 import threading
+from multiprocessing.context import BaseContext
 from pathlib import Path
 from types import FrameType
 
@@ -20,7 +21,7 @@ def configure_headless_graphics() -> None:
             os.environ.setdefault("VK_DRIVER_FILES", str(lvp))
 
 
-def get_spawn_context() -> mp.context.BaseContext:
+def get_spawn_context() -> BaseContext:
     """Always use 'spawn' so Windows, macOS, and Linux Python 3.14+ behave identically."""
     return mp.get_context("spawn")
 
@@ -51,9 +52,10 @@ class ShutdownController:
     def install(self) -> None:
         if self._installed or threading.current_thread() is not threading.main_thread():
             return
-        candidates = [signal.SIGINT, signal.SIGTERM]
-        if hasattr(signal, "SIGBREAK"):
-            candidates.append(signal.SIGBREAK)
+        candidates: list[int] = [signal.SIGINT, signal.SIGTERM]
+        sigbreak = getattr(signal, "SIGBREAK", None)
+        if isinstance(sigbreak, int):
+            candidates.append(sigbreak)
         for sig in candidates:
             try:
                 signal.signal(sig, self._handle)

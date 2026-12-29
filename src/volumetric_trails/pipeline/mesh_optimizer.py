@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any
+
 import numpy as np
 
 from volumetric_trails.core.schemas import TrailSlice
@@ -44,11 +46,12 @@ def simplify_triangle_mesh(
     try:
         import fast_simplification  # type: ignore[import-not-found]
 
-        v_out, f_out = fast_simplification.simplify(
-            np.ascontiguousarray(vertices, dtype=np.float32),
-            np.ascontiguousarray(faces, dtype=np.int32),
+        simplify_fn: Any = fast_simplification.simplify
+        res = simplify_fn(
+            np.ascontiguousarray(vertices, dtype=np.float64),
+            np.ascontiguousarray(faces, dtype=np.int64),
             target_reduction=float(np.clip(target_reduction, 0.0, 0.95)),
         )
-        return np.asarray(v_out, dtype=np.float32), np.asarray(f_out, dtype=np.int32)
+        return np.asarray(res[0], dtype=np.float32), np.asarray(res[1], dtype=np.int32)
     except ImportError:
         return np.asarray(vertices, dtype=np.float32), np.asarray(faces, dtype=np.int32)

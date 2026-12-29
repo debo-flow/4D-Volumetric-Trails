@@ -5,6 +5,7 @@ import json
 import mimetypes
 import threading
 from pathlib import Path
+from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
@@ -48,8 +49,8 @@ def create_viewer_app(
                 logs.append(msg)
 
     @app.middleware("http")
-    async def security_headers(request: Request, call_next):
-        response = await call_next(request)
+    async def security_headers(request: Request, call_next: Any) -> Response:
+        response: Response = await call_next(request)
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["Content-Security-Policy"] = (
@@ -144,7 +145,10 @@ def create_viewer_app(
         if suffix not in ALLOWED_VIDEO_EXTS:
             raise HTTPException(
                 status_code=400,
-                detail=f"Unsupported video extension {suffix!r}. Allowed: {sorted(ALLOWED_VIDEO_EXTS)}",
+                detail=(
+                    f"Unsupported video extension {suffix!r}. "
+                    f"Allowed: {sorted(ALLOWED_VIDEO_EXTS)}"
+                ),
             )
 
         with job_lock:
@@ -195,7 +199,7 @@ def create_viewer_app(
         return api_status()
 
     @app.get("/artifacts/{file_path:path}")
-    async def serve_artifact(file_path: str, request: Request):
+    async def serve_artifact(file_path: str, request: Request) -> Response:
         try:
             target = ensure_confined_path(root, file_path)
         except ValueError as exc:

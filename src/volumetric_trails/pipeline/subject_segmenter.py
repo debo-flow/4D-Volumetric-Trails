@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import cv2
 import numpy as np
@@ -20,7 +21,7 @@ class SubjectSegmenter:
     ) -> None:
         self.profile = profile
         self.erosion_px = max(0, erosion_px)
-        self._session = None
+        self._session: Any = None
         self._input_name: str | None = None
         self._bg_acc: np.ndarray | None = None
 
@@ -31,7 +32,7 @@ class SubjectSegmenter:
             self._session = ort.InferenceSession(
                 str(safe_path), providers=list(profile.ort_providers)
             )
-            self._input_name = self._session.get_inputs()[0].name
+            self._input_name = str(self._session.get_inputs()[0].name)
 
     def segment(self, rgb: np.ndarray) -> np.ndarray:
         """Return binary foreground mask (H, W) uint8 in {0, 255}."""
@@ -44,9 +45,8 @@ class SubjectSegmenter:
             mean = np.array([0.485, 0.456, 0.406], dtype=np.float32)
             std = np.array([0.229, 0.224, 0.225], dtype=np.float32)
             inp = np.transpose((resized - mean) / std, (2, 0, 1))[None, ...]
-            logits = np.squeeze(self._session.run(None, {self._input_name: inp})[0]).astype(
-                np.float32
-            )
+            raw = self._session.run(None, {self._input_name: inp})[0]
+            logits = np.asarray(np.squeeze(raw), dtype=np.float32)
             probs = 1.0 / (1.0 + np.exp(-np.clip(logits, -20.0, 20.0)))
             mask = (
                 cv2.resize(probs, (w, h), interpolation=cv2.INTER_LINEAR) > 0.5

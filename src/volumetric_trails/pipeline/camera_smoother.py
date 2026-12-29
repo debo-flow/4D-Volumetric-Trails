@@ -26,8 +26,8 @@ def smooth_camera_poses(poses: list[CameraPose], window: int = 7) -> list[Camera
         if float(np.dot(quats[i - 1], quats[i])) < 0.0:
             quats[i] = -quats[i]
 
-    smooth_t = savgol_filter(translations, window_length=eff_window, polyorder=poly, axis=0)
-    smooth_q = savgol_filter(quats, window_length=eff_window, polyorder=poly, axis=0)
+    smooth_t = np.asarray(savgol_filter(translations, eff_window, poly, axis=0), dtype=np.float64)
+    smooth_q = np.asarray(savgol_filter(quats, eff_window, poly, axis=0), dtype=np.float64)
     smooth_q = smooth_q / np.maximum(np.linalg.norm(smooth_q, axis=1, keepdims=True), 1e-12)
 
     smoothed: list[CameraPose] = []
@@ -38,7 +38,7 @@ def smooth_camera_poses(poses: list[CameraPose], window: int = 7) -> list[Camera
         if np.linalg.det(R_orth) < 0:
             u[:, -1] *= -1.0
             R_orth = u @ vt
-        smoothed.append(CameraPose(p.frame_index, R_orth, smooth_t[idx].astype(np.float64)))
+        smoothed.append(CameraPose(p.frame_index, R_orth, np.asarray(smooth_t[idx])))
     return smoothed
 
 

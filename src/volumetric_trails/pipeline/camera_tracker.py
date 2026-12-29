@@ -13,7 +13,7 @@ class MaskedVisualOdometryTracker:
         self.intrinsics = intrinsics
         self.K = intrinsics.as_matrix()
         self.translation_scale = translation_scale
-        self._orb = cv2.ORB_create(nfeatures=800)
+        self._orb = cv2.ORB.create(nfeatures=800)
         self._matcher = cv2.BFMatcher(cv2.NORM_HAMMING, crossCheck=True)
         self._prev_kp: list[cv2.KeyPoint] | None = None
         self._prev_des: np.ndarray | None = None
@@ -24,7 +24,11 @@ class MaskedVisualOdometryTracker:
         self, frame_index: int, rgb: np.ndarray, fg_mask: np.ndarray | None = None
     ) -> CameraPose:
         gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
-        bg_mask = ((fg_mask == 0).astype(np.uint8) * 255) if fg_mask is not None else None
+        bg_mask = (
+            ((fg_mask == 0).astype(np.uint8) * 255)
+            if fg_mask is not None
+            else np.full(gray.shape, 255, dtype=np.uint8)
+        )
 
         kp, des = self._orb.detectAndCompute(gray, bg_mask)
         if (
@@ -38,9 +42,7 @@ class MaskedVisualOdometryTracker:
                 self._matcher.match(self._prev_des, des), key=lambda m: m.distance
             )[:160]
             if len(matches) >= 10:
-                pts1 = np.array(
-                    [self._prev_kp[m.queryIdx].pt for m in matches], dtype=np.float64
-                )
+                pts1 = np.array([self._prev_kp[m.queryIdx].pt for m in matches], dtype=np.float64)
                 pts2 = np.array([kp[m.trainIdx].pt for m in matches], dtype=np.float64)
                 disp = float(np.median(np.linalg.norm(pts2 - pts1, axis=1)))
                 if disp > 0.35:
@@ -67,8 +69,10 @@ class MaskedVisualOdometryTracker:
                                 R_orth = u @ vt
                             self._R = R_orth
 
-        self._prev_kp = list(kp) if kp is not None else None
+        self._prev_kp = list(kp)
         self._prev_des = des
         return CameraPose(
-            frame_index=frame_index, rotation=self._R.copy(), translation=self._t.copy()
+            frame_index=frame_index,
+            rotation=self._R.copy(),
+            translation=self._t.copy(),
         )

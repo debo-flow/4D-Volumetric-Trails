@@ -23,9 +23,7 @@ console = Console()
 
 @app.command()
 def doctor(
-    prefer_torch: Annotated[
-        bool, typer.Option(help="Probe optional PyTorch accelerator")
-    ] = False,
+    prefer_torch: Annotated[bool, typer.Option(help="Probe optional PyTorch accelerator")] = False,
 ) -> None:
     """Inspect OS, Python, GPU backends, FFmpeg/PyAV, and GitHub Codespaces readiness."""
     profile = resolve_compute_profile(prefer_torch=prefer_torch)
@@ -48,7 +46,7 @@ def doctor(
     for mod in ("av", "cv2", "trimesh", "fast_simplification", "onnxruntime", "torch", "pycolmap"):
         try:
             m = __import__(mod)
-            table.add_row(f"Package: {mod}", getattr(m, "__version__", "installed"))
+            table.add_row(f"Package: {mod}", str(getattr(m, "__version__", "installed")))
         except ImportError:
             table.add_row(f"Package: {mod}", "optional / not installed")
     console.print(table)
@@ -125,7 +123,7 @@ def serve(
 
 @app.command("package-zip")
 def package_zip(
-    source_dir: Annotated[Path, typer.Option(help="Repository directory")] = Path("."),
+    source_dir: Annotated[Path, typer.Option(help="Repository directory")] = Path(),
     output_zip: Annotated[Path, typer.Option(help="Destination ZIP file")] = Path(
         "4D-Volumetric-Trails-10of10.zip"
     ),
@@ -148,7 +146,11 @@ def package_zip(
     with zipfile.ZipFile(output_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
         for path in sorted(src_root.rglob("*")):
             rel = path.relative_to(src_root)
-            if any(part in skip for part in rel.parts) or path.suffix == ".zip" or not path.is_file():
+            if (
+                any(part in skip for part in rel.parts)
+                or path.suffix == ".zip"
+                or not path.is_file()
+            ):
                 continue
             zi = zipfile.ZipInfo(
                 f"4D-Volumetric-Trails/{rel.as_posix()}", date_time=(2026, 12, 29, 0, 0, 0)

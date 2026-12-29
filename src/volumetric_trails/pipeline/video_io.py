@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from fractions import Fraction
 from pathlib import Path
+from typing import Any
 
 import cv2
 import numpy as np
@@ -25,7 +26,8 @@ def probe_video_fps(video_path: Path, default_fps: float = 30.0) -> float:
     try:
         import av  # type: ignore[import-not-found]
 
-        with av.open(str(video_path)) as container:
+        av_mod: Any = av
+        with av_mod.open(str(video_path)) as container:
             vstream = container.streams.video[0]
             if vstream.average_rate:
                 return float(vstream.average_rate)
@@ -52,7 +54,8 @@ def iter_frame_batches(
     try:
         import av  # type: ignore[import-not-found]
 
-        with av.open(str(video_path)) as container:
+        av_mod: Any = av
+        with av_mod.open(str(video_path)) as container:
             vstream = container.streams.video[0]
             fps = float(vstream.average_rate) if vstream.average_rate else 30.0
             for idx, frame in enumerate(container.decode(video=0)):
@@ -137,15 +140,16 @@ def generate_synthetic_video(
     try:
         import av  # type: ignore[import-not-found]
 
+        av_mod: Any = av
         tmp = output_path.with_suffix(".tmp.mp4")
-        with av.open(str(tmp), mode="w", options={"movflags": "+faststart"}) as container:
+        with av_mod.open(str(tmp), mode="w", options={"movflags": "+faststart"}) as container:
             stream = container.add_stream("libx264", rate=Fraction(fps).limit_denominator(1000))
             stream.width = width
             stream.height = height
             stream.pix_fmt = "yuv420p"
             stream.options = {"crf": "20", "preset": "fast"}
             for idx, fr in enumerate(frames):
-                vf = av.VideoFrame.from_ndarray(np.ascontiguousarray(fr), format="rgb24")
+                vf = av_mod.VideoFrame.from_ndarray(np.ascontiguousarray(fr), format="rgb24")
                 vf.pts = idx
                 for pkt in stream.encode(vf):
                     container.mux(pkt)
@@ -156,7 +160,7 @@ def generate_synthetic_video(
     except (ImportError, OSError, ValueError):
         writer = cv2.VideoWriter(
             str(output_path),
-            cv2.VideoWriter_fourcc(*"mp4v"),
+            cv2.VideoWriter.fourcc(*"mp4v"),
             fps,
             (width, height),
         )

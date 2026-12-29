@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from fractions import Fraction
 from pathlib import Path
+from typing import Any
 
 import cv2
 import numpy as np
@@ -103,8 +104,9 @@ def export_browser_safe_mp4(
     try:
         import av  # type: ignore[import-not-found]
 
-        with av.open(str(tmp_path), mode="w", options={"movflags": "+faststart"}) as container:
-            stream = None
+        av_mod: Any = av
+        with av_mod.open(str(tmp_path), mode="w", options={"movflags": "+faststart"}) as container:
+            stream: Any = None
             for idx, frame_rgb in enumerate(frames_rgb):
                 h, w = frame_rgb.shape[:2]
                 if h % 2 or w % 2:
@@ -117,7 +119,7 @@ def export_browser_safe_mp4(
                     stream.height = h
                     stream.pix_fmt = "yuv420p"
                     stream.options = {"crf": str(crf), "preset": "fast", "profile": "high"}
-                vf = av.VideoFrame.from_ndarray(np.ascontiguousarray(frame_rgb), format="rgb24")
+                vf = av_mod.VideoFrame.from_ndarray(np.ascontiguousarray(frame_rgb), format="rgb24")
                 vf.pts = idx
                 for pkt in stream.encode(vf):
                     container.mux(pkt)
@@ -131,7 +133,7 @@ def export_browser_safe_mp4(
         if not frame_list:
             raise ValueError("Cannot export empty video") from None
         h, w = frame_list[0].shape[:2]
-        writer = cv2.VideoWriter(str(tmp_path), cv2.VideoWriter_fourcc(*"mp4v"), fps, (w, h))
+        writer = cv2.VideoWriter(str(tmp_path), cv2.VideoWriter.fourcc(*"mp4v"), fps, (w, h))
         try:
             for fr in frame_list:
                 writer.write(cv2.cvtColor(fr, cv2.COLOR_RGB2BGR))
