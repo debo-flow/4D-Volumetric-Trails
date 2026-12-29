@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>4D Volumetric Trails — Cross-OS Interactive Studio</title>
+  <style>
+    :root { color-scheme: dark; --bg: #0b101b; --panel: #131b2c; --card: #1a243a; --accent: #38bdf8; --ok: #34d399; --text: #e2e8f0; --muted: #94a3b8; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); display: grid; grid-template-rows: auto auto 1fr; height: 100vh; overflow: hidden; }
+    header { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid #24304a; gap: 12px; flex-wrap: wrap; }
+    header h1 { margin: 0; font-size: 1rem; font-weight: 650; }
+    nav.tabs { display: flex; gap: 6px; padding: 8px 16px; background: #0f1626; border-bottom: 1px solid #24304a; }
+    .tab-btn { background: transparent; color: var(--muted); border: 1px solid transparent; border-radius: 6px; padding: 6px 12px; font-size: 0.85rem; cursor: pointer; }
+    .tab-btn.active { background: var(--card); color: #fff; border-color: #3b4b6b; }
+    .badge { font-size: 0.78rem; padding: 3px 9px; border-radius: 999px; background: #1e293b; border: 1px solid #334155; color: var(--accent); }
+    .tab-panel { display: none; min-height: 0; height: 100%; }
+    .tab-panel.active { display: grid; }
+    #panel-viewer { grid-template-columns: 1fr 310px; }
+    @media (max-width: 860px) { #panel-viewer { grid-template-columns: 1fr; grid-template-rows: 1fr auto; } }
+    #stage { position: relative; width: 100%; height: 100%; background: radial-gradient(circle at 50% 45%, #162136, #090d16); }
+    canvas { width: 100%; height: 100%; display: block; cursor: grab; }
+    canvas:active { cursor: grabbing; }
+    aside, .studio-pad { background: var(--panel); border-left: 1px solid #24304a; padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+    .studio-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; padding: 18px; overflow-y: auto; align-content: start; }
+    .card { background: var(--panel); border: 1px solid #24304a; border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+    label { display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; }
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    button, a.btn { background: #1e293b; color: var(--text); border: 1px solid #3b4b6b; border-radius: 6px; padding: 7px 12px; font-size: 0.84rem; cursor: pointer; text-decoration: none; }
+    button.primary { background: #0284c7; border-color: #38bdf8; color: #fff; font-weight: 600; }
+    button:hover, a.btn:hover { border-color: var(--accent); color: #fff; }
+    video { width: 100%; max-height: 65vh; border-radius: 8px; background: #000; border: 1px solid #24304a; }
+    pre.logs { margin: 0; padding: 12px; background: #090d16; border: 1px solid #24304a; border-radius: 8px; font-size: 0.8rem; color: #cbd5e1; min-height: 160px; max-height: 320px; overflow: auto; white-space: pre-wrap; }
+    .meta { font-size: 0.78rem; color: var(--muted); line-height: 1.45; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>4D Volumetric Trails Studio</h1>
+    <div class="row">
+      <span id="renderer-badge" class="badge">Probing GPU...</span>
+      <span id="stats-badge" class="badge">Loading scene...</span>
+    </div>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab-btn active" data-tab="viewer" role="tab">1. Interactive 4D Viewer</button>
+    <button class="tab-btn" data-tab="studio" role="tab">2. Pipeline Studio</button>
+    <button class="tab-btn" data-tab="video" role="tab">3. Cinematic MP4 Showcase</button>
+  </nav>
+
+  <section id="panel-viewer" class="tab-panel active">
+    <div id="stage" aria-label="Interactive 4D volumetric trail viewport">
+      <canvas id="viewport" role="img" aria-label="3D volumetric motion trail canvas"></canvas>
+    </div>
+    <aside>
+      <div class="row">
+        <button id="play-btn" type="button" class="primary">Pause</button>
+        <button id="reset-cam-btn" type="button">Reset View</button>
+        <a id="glb-download" class="btn" href="#" download>Download .GLB</a>
+      </div>
+      <label>Timeline Frame: <span id="frame-label">0</span>
+        <input id="frame-slider" type="range" min="0" max="1" value="0" />
+      </label>
+      <label>Trail Window (frames): <span id="window-label">18</span>
+        <input id="window-slider" type="range" min="1" max="60" value="18" />
+      </label>
+      <label>Point Size: <span id="size-label">3.5</span>
+        <input id="size-slider" type="range" min="1" max="9" step="0.5" value="3.5" />
+      </label>
+      <label class="row"><input id="bg-toggle" type="checkbox" checked /> Show Static Background</label>
+      <label class="row"><input id="orbit-toggle" type="checkbox" /> Auto-Orbit Camera</label>
+      <div id="scene-meta" class="meta">Drag canvas to orbit · Scroll to zoom · Zero-CDN offline bundle</div>
+    </aside>
+  </section>
+
+  <section id="panel-studio" class="tab-panel">
+    <div class="studio-grid">
+      <div class="card">
+        <h3>Upload Monocular Video</h3>
+        <label>Select Video (.mp4, .mov, .webm)
+          <input id="video-upload-input" type="file" accept=".mp4,.mov,.m4v,.webm,.mkv,.avi" />
+        </label>
+        <label>Max Frames: <span id="max-frames-label">90</span>
+          <input id="max-frames-slider" type="range" min="16" max="240" step="8" value="90" />
+        </label>
+        <label>SE(3) Smoothing Window: <span id="smooth-label">7</span>
+          <input id="smooth-slider" type="range" min="3" max="25" step="2" value="7" />
+        </label>
+        <div class="row">
+          <button id="upload-run-btn" type="button" class="primary">Reconstruct Uploaded Video</button>
+          <button id="demo-run-btn" type="button">Generate Synthetic Demo</button>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Live Pipeline Status</h3>
+        <pre id="pipeline-logs" class="logs">Ready. Upload a video or click "Generate Synthetic Demo".</pre>
+      </div>
+    </div>
+  </section>
+
+  <section id="panel-video" class="tab-panel">
+    <div class="studio-grid">
+      <div class="card">
+        <h3>Cinematic H.264 4D Showcase (HTTP 206 Byte-Range Stream)</h3>
+        <video id="preview-video" controls playsinline muted loop></video>
+        <div class="row">
+          <a id="mp4-download" class="btn" href="#" download>Download .MP4</a>
+          <a id="vtr4d-download" class="btn" href="#" download>Download .VTR4D</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <script src="/static/viewer.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,43 @@
+name: Cross-OS CI & Security Gate
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  quality-and-security:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.13"
+      - run: uv sync --extra ort --group dev
+      - run: uv run ruff check src tests
+      - run: uv run ruff format --check src tests
+      - run: uv run pyright src
+      - run: uv run pip-audit --strict
+
+  cross-os-test-matrix:
+    needs: quality-and-security
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, python: "3.13" }
+          - { os: ubuntu-26.04, python: "3.14" }
+          - { os: ubuntu-24.04-arm, python: "3.13" }
+          - { os: windows-2025, python: "3.13" }
+          - { os: windows-11-arm, python: "3.13" }
+          - { os: macos-15, python: "3.13" }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: uv sync --extra ort --group dev
+      - name: Run cross-OS unit, security & synthetic E2E tests
+        env:
+          PYTHONUTF8: "1"
+        run: uv run python -X warn_default_encoding -m pytest -q --cov=volumetric_trails

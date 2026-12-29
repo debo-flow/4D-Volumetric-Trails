@@ -1,0 +1,17 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Debug 4D Studio Server",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "volumetric_trails",
+      "args": [
+        "serve",
+        "--data-dir",
+        "demo_output"
+      ],
+      "justMyCode": true
+    }
+  ]
+}

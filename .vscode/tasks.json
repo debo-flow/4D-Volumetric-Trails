@@ -1,0 +1,30 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "4D Studio: Start Web Server (Port 8000)",
+      "type": "shell",
+      "command": "uv run volumetric-trails serve --data-dir demo_output",
+      "isBackground": true,
+      "problemMatcher": []
+    },
+    {
+      "label": "4D Studio: Generate Demo Scene",
+      "type": "shell",
+      "command": "uv run volumetric-trails demo --output demo_output --frames 48",
+      "problemMatcher": []
+    },
+    {
+      "label": "4D Studio: Run Cross-OS Doctor",
+      "type": "shell",
+      "command": "uv run volumetric-trails doctor",
+      "problemMatcher": []
+    },
+    {
+      "label": "4D Studio: Run Full Test Suite",
+      "type": "shell",
+      "command": "uv run python -X warn_default_encoding -m pytest -q",
+      "problemMatcher": []
+    }
+  ]
+}

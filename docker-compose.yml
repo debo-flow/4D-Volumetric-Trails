@@ -1,0 +1,42 @@
+services:
+  viewer-cpu:
+    build:
+      context: .
+      args:
+        UV_EXTRA: ort
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ./demo_output:/data/output
+
+  viewer-cuda:
+    profiles: ["cuda"]
+    build:
+      context: .
+      args:
+        UV_EXTRA: torch-cu130
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ./demo_output:/data/output
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [compute, utility, graphics]
+
+  viewer-rocm:
+    profiles: ["rocm"]
+    build:
+      context: .
+      args:
+        UV_EXTRA: torch-rocm
+    ports:
+      - "127.0.0.1:8000:8000"
+    devices:
+      - /dev/kfd:/dev/kfd
+      - /dev/dri:/dev/dri
+    volumes:
+      - ./demo_output:/data/output
