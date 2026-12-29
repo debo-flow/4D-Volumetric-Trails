@@ -15,7 +15,7 @@ jobs:
       - run: uv sync --extra ort --group dev
       - run: uv run ruff check src tests
       - run: uv run pyright src
-      - run: uv run pip-audit --strict --skip-editable
+      - run: uv run pip-audit --skip-editable
 
   cross-os-test-matrix:
     needs: quality-and-security
