@@ -18,6 +18,7 @@ class PipelineConfig:
     mask_erosion_px: int = 2
     smoothing_window: int = 7
     prefer_torch: bool = False
+    auto_use_cached_models: bool = True
     depth_model_path: Path | None = None
     depth_model_sha256: str | None = None
     seg_model_path: Path | None = None

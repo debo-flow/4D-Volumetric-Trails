@@ -8,9 +8,25 @@ from typing import Annotated
 
 import typer
 from rich.console import Console
+from rich.progress import (
+    BarColumn,
+    DownloadColumn,
+    Progress,
+    TaskID,
+    TextColumn,
+    TransferSpeedColumn,
+)
 from rich.table import Table
 
 from volumetric_trails.backends.device import resolve_compute_profile
+from volumetric_trails.backends.models import (
+    DEFAULT_MODEL_KEYS,
+    MODEL_REGISTRY,
+    download_model,
+    get_models_dir,
+    is_model_cached,
+    resolve_cached_models,
+)
 from volumetric_trails.core.config import PipelineConfig, resolve_allowed_hosts
 from volumetric_trails.core.paths import get_app_dirs
 from volumetric_trails.core.runtime import codespaces_public_host, is_codespaces
@@ -21,13 +37,84 @@ app = typer.Typer(help="4D Volumetric Trails — Cross-OS 4D Reconstruction & In
 console = Console()
 
 
+@app.command("download-models")
+def download_models(
+    models: Annotated[
+        str,
+        typer.Option(
+            help="Preset ('all', 'depth', 'seg') or comma-separated keys from --list",
+        ),
+    ] = "all",
+    force: Annotated[bool, typer.Option("--force", help="Re-download existing files")] = False,
+    list_only: Annotated[bool, typer.Option("--list", help="List available ONNX models")] = False,
+) -> None:
+    """Download SHA-256-verified commercial-safe ONNX depth and segmentation models."""
+    models_dir = get_models_dir()
+    if list_only:
+        table = Table(title=f"Available Commercial-Safe ONNX Models ({models_dir})")
+        table.add_column("Key", style="cyan")
+        table.add_column("Task")
+        table.add_column("License", style="green")
+        table.add_column("Size")
+        table.add_column("Status")
+        for spec in MODEL_REGISTRY.values():
+            status = "cached" if is_model_cached(spec, models_dir) else "not downloaded"
+            table.add_row(spec.key, spec.task, spec.license, f"{spec.approx_mb:.1f} MB", status)
+        console.print(table)
+        return
+
+    preset = models.strip().lower()
+    if preset == "all":
+        keys = list(DEFAULT_MODEL_KEYS)
+    elif preset == "depth":
+        keys = ["depth-small-q8"]
+    elif preset == "seg":
+        keys = ["birefnet-lite"]
+    else:
+        keys = [k.strip() for k in models.split(",") if k.strip()]
+
+    console.print(f"[bold cyan]Model cache directory:[/] {models_dir}")
+    for key in keys:
+        if key not in MODEL_REGISTRY:
+            valid = ", ".join(sorted(MODEL_REGISTRY))
+            console.print(f"[bold red]Unknown model key:[/] {key}. Valid: {valid}")
+            raise typer.Exit(code=2)
+        spec = MODEL_REGISTRY[key]
+        with Progress(
+            TextColumn("[progress.description]{task.description}"),
+            BarColumn(),
+            DownloadColumn(),
+            TransferSpeedColumn(),
+            console=console,
+        ) as prog:
+            task_id = prog.add_task(
+                f"{spec.key} ({spec.license})",
+                total=int(spec.approx_mb * 1024 * 1024),
+            )
+
+            def _cb(
+                done: int,
+                total: int,
+                _prog: Progress = prog,
+                _tid: TaskID = task_id,
+            ) -> None:
+                if total > 0:
+                    _prog.update(_tid, total=total, completed=done)
+                else:
+                    _prog.update(_tid, completed=done)
+
+            out_path = download_model(key, models_dir=models_dir, force=force, progress_cb=_cb)
+        console.print(f"[bold green]Verified SHA-256:[/] {out_path.name}")
+
+
 @app.command()
 def doctor(
     prefer_torch: Annotated[bool, typer.Option(help="Probe optional PyTorch accelerator")] = False,
 ) -> None:
-    """Inspect OS, Python, GPU backends, FFmpeg/PyAV, and GitHub Codespaces readiness."""
+    """Inspect OS, Python, GPU backends, cached ONNX models, and Codespaces readiness."""
     profile = resolve_compute_profile(prefer_torch=prefer_torch)
     dirs = get_app_dirs()
+    cached = resolve_cached_models()
     table = Table(title="4D Volumetric Trails — Cross-OS Environment Diagnostics")
     table.add_column("Check", style="cyan")
     table.add_column("Status", style="green")
@@ -39,6 +126,16 @@ def doctor(
     )
     table.add_row("ORT Providers", ", ".join(profile.ort_providers) or "none (numpy fallback)")
     table.add_row("Cache Dir", str(dirs["cache"]))
+    depth_status = (
+        cached["depth"][0].key if "depth" in cached else "analytical (run download-models)"
+    )
+    seg_status = (
+        cached["segmentation"][0].key
+        if "segmentation" in cached
+        else "analytical (run download-models)"
+    )
+    table.add_row("Neural Depth Model", depth_status)
+    table.add_row("Neural Seg Model", seg_status)
     table.add_row("GitHub Codespaces", str(is_codespaces()))
     cs_host = codespaces_public_host(8000)
     if cs_host:
@@ -58,13 +155,17 @@ def demo(
     frames: Annotated[int, typer.Option(min=8, max=300, help="Synthetic frame count")] = 48,
     serve_after: Annotated[bool, typer.Option("--serve", help="Start studio after demo")] = False,
     port: Annotated[int, typer.Option(help="Studio HTTP port if --serve is set")] = 8000,
+    no_neural: Annotated[bool, typer.Option("--no-neural", help="Use analytical fallback")] = False,
 ) -> None:
     """Generate a synthetic video, reconstruct 4D trails, and export .vtr4d + .glb + MP4."""
     output.mkdir(parents=True, exist_ok=True)
     input_vid = generate_synthetic_video(output / "synthetic_input.mp4", num_frames=frames)
-    result = run_pipeline(
-        input_vid, output, PipelineConfig(max_frames=frames, resume_checkpoint=False)
+    cfg = PipelineConfig(
+        max_frames=frames,
+        resume_checkpoint=False,
+        auto_use_cached_models=not no_neural,
     )
+    result = run_pipeline(input_vid, output, cfg)
     console.print(
         f"[bold green]Done![/] Frames={result.frame_count} | "
         f"TrailPts={result.total_trail_points} | BgPts={result.background_points}"
@@ -83,6 +184,7 @@ def process(
     batch_size: Annotated[int, typer.Option(help="Streaming frame batch size")] = 8,
     prefer_torch: Annotated[bool, typer.Option(help="Prefer optional PyTorch GPU")] = False,
     no_resume: Annotated[bool, typer.Option(help="Disable stage checkpoint resume")] = False,
+    no_neural: Annotated[bool, typer.Option("--no-neural", help="Use analytical fallback")] = False,
 ) -> None:
     """Reconstruct 4D volumetric trails from any monocular video."""
     cfg = PipelineConfig(
@@ -90,6 +192,7 @@ def process(
         max_width=max_width,
         max_frames=max_frames,
         prefer_torch=prefer_torch,
+        auto_use_cached_models=not no_neural,
         resume_checkpoint=not no_resume,
     )
     result = run_pipeline(video, output, cfg)

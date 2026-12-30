@@ -118,7 +118,11 @@ def export_browser_safe_mp4(
                     stream.width = w
                     stream.height = h
                     stream.pix_fmt = "yuv420p"
-                    stream.options = {"crf": str(crf), "preset": "fast", "profile": "high"}
+                    getattr(stream, "codec_context", stream).options = {
+                        "crf": str(crf),
+                        "preset": "fast",
+                        "profile": "high",
+                    }
                 vf = av_mod.VideoFrame.from_ndarray(np.ascontiguousarray(frame_rgb), format="rgb24")
                 vf.pts = idx
                 for pkt in stream.encode(vf):

@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 
 from volumetric_trails.backends.device import resolve_compute_profile
+from volumetric_trails.backends.models import auto_wire_cached_models
 from volumetric_trails.core.config import PipelineConfig
 from volumetric_trails.core.paths import atomic_write_text
 from volumetric_trails.core.runtime import ShutdownController, configure_headless_graphics
@@ -37,7 +38,7 @@ def run_pipeline(
     progress_cb: Callable[[str], None] | None = None,
 ) -> PipelineResult:
     """Run the complete memory-bounded streaming 4D volumetric trails pipeline."""
-    cfg = config or PipelineConfig()
+    cfg = auto_wire_cached_models(config or PipelineConfig())
     configure_headless_graphics()
     shutdown = ShutdownController()
     shutdown.install()
@@ -52,7 +53,6 @@ def run_pipeline(
 
     profile = resolve_compute_profile(prefer_torch=cfg.prefer_torch)
     fps = probe_video_fps(video_path)
-    _log(f"Backend: {profile.backend} ({profile.device}) | Input FPS: {fps:.2f}")
 
     segmenter = SubjectSegmenter(
         profile=profile,
@@ -64,6 +64,20 @@ def run_pipeline(
         profile=profile,
         model_path=cfg.depth_model_path,
         expected_sha256=cfg.depth_model_sha256,
+    )
+    depth_mode = (
+        cfg.depth_model_path.name
+        if depth_est.is_neural and cfg.depth_model_path
+        else "analytical"
+    )
+    seg_mode = (
+        cfg.seg_model_path.name
+        if segmenter.is_neural and cfg.seg_model_path
+        else "analytical"
+    )
+    _log(
+        f"Backend: {profile.backend} ({profile.device}) | "
+        f"Depth: {depth_mode} | Seg: {seg_mode} | Input FPS: {fps:.2f}"
     )
 
     intrinsics: CameraIntrinsics | None = None
@@ -166,8 +180,9 @@ def run_pipeline(
         video_out = export_browser_safe_mp4(preview_frames, output_dir / "preview_4d.mp4", fps=fps)
 
     manifest = {
-        "schema_version": "5.0.0",
+        "schema_version": "5.1.0",
         "backend": {"kind": profile.backend, "device": profile.device},
+        "models": {"depth": depth_mode, "segmentation": seg_mode},
         "fps": round(fps, 3),
         "trail_window_frames": cfg.trail_window_frames,
         "vtr4d": vtr_meta,
@@ -190,4 +205,5 @@ def run_pipeline(
         frame_count=len(slices),
         total_trail_points=int(vtr_meta["trail_points"]),
         background_points=int(vtr_meta["background_points"]),
+        extra={"depth_model": depth_mode, "seg_model": seg_mode},
     )

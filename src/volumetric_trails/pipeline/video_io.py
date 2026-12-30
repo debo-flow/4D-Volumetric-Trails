@@ -147,7 +147,7 @@ def generate_synthetic_video(
             stream.width = width
             stream.height = height
             stream.pix_fmt = "yuv420p"
-            stream.options = {"crf": "20", "preset": "fast"}
+            getattr(stream, "codec_context", stream).options = {"crf": "20", "preset": "fast"}
             for idx, fr in enumerate(frames):
                 vf = av_mod.VideoFrame.from_ndarray(np.ascontiguousarray(fr), format="rgb24")
                 vf.pts = idx

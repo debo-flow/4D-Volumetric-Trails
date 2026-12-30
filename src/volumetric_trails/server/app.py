@@ -11,6 +11,7 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 
+from volumetric_trails.backends.models import MODEL_REGISTRY, is_model_cached
 from volumetric_trails.core.config import PipelineConfig, resolve_allowed_hosts
 from volumetric_trails.core.paths import ensure_confined_path
 from volumetric_trails.pipeline.orchestrator import run_pipeline
@@ -63,6 +64,21 @@ def create_viewer_app(
     @app.get("/health")
     def health() -> dict[str, str]:
         return {"status": "ok"}
+
+    @app.get("/api/models")
+    def api_models() -> JSONResponse:
+        return JSONResponse(
+            [
+                {
+                    "key": spec.key,
+                    "task": spec.task,
+                    "license": spec.license,
+                    "approx_mb": spec.approx_mb,
+                    "cached": is_model_cached(spec),
+                }
+                for spec in MODEL_REGISTRY.values()
+            ]
+        )
 
     @app.get("/", response_class=HTMLResponse)
     def index() -> HTMLResponse:

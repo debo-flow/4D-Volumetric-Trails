@@ -1,6 +1,7 @@
-# 4D Volumetric Trails (v5.0 — Cross-OS & GitHub Codespaces Edition)
+# 4D Volumetric Trails (v5.1 — Cross-OS Neural ONNX & Codespaces Edition)
 
 [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/debo-flow/4D-Volumetric-Trails)
+[![Cross-OS CI](https://github.com/debo-flow/4D-Volumetric-Trails/actions/workflows/ci.yml/badge.svg)](https://github.com/debo-flow/4D-Volumetric-Trails/actions/workflows/ci.yml)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 ![Python](https://img.shields.io/badge/python-3.12%20%7C%203.13%20%7C%203.14-blue)
 
@@ -30,6 +31,9 @@ uv sync --extra ort
 # NVIDIA CUDA 13.x (Linux & Windows x64):             uv sync --extra ort --extra torch-cu130
 # AMD ROCm (Linux):                                   uv sync --extra ort --extra torch-rocm
 # Intel XPU (Linux & Windows):                        uv sync --extra ort --extra torch-xpu
+
+# Optional: Download SHA-256-verified Apache-2.0 Depth + MIT BiRefNet ONNX weights
+uv run volumetric-trails download-models
 
 uv run volumetric-trails doctor
 uv run volumetric-trails demo --output demo_output --serve
